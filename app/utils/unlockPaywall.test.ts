@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { MEMBERSHIP_CHECKOUT_ENABLED } from "./membershipCheckout";
+import { MEMBERSHIP_CHECKOUT_ENABLED } from "./membershipCheckout.ts";
 import {
   generateCheckoutUrlWithReferrer,
   getDefaultPaywallConfig,
   getUnlockPaywallCheckoutUrl,
-} from "./unlockPaywall";
+} from "./unlockPaywall.ts";
 
 const REFERRER = "0x1111111111111111111111111111111111111111" as const;
 const REDIRECT = "https://example.test/callback";

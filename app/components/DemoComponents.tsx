@@ -1443,23 +1443,10 @@ function MyMemberships() {
 
             {getRecipientAddress() && (
               <Button
-                disabled={
-                  !membershipCheckoutEnabled ||
-                  !getRecipientAddress() ||
-                  !isAddress(getRecipientAddress()!) ||
-                  isSendingUserOperation ||
-                  !selectedMembership.keyId
-                }
+                disabled={!getRecipientAddress() || !isAddress(getRecipientAddress()!) || isSendingUserOperation || !selectedMembership.keyId}
                 className="w-full mb-2"
                 onClick={() => {
-                  if (
-                    !membershipCheckoutEnabled ||
-                    !address ||
-                    !selectedMembership.keyId ||
-                    !getRecipientAddress()
-                  ) {
-                    return;
-                  }
+                  if (!address || !selectedMembership.keyId || !getRecipientAddress()) return;
 
                   sendUserOperation({
                     uo: {
@@ -1479,9 +1466,6 @@ function MyMemberships() {
               >
                 {isSendingUserOperation ? "Transferring..." : "Transfer Membership"}
               </Button>
-            )}
-            {!membershipCheckoutEnabled && (
-              <MembershipCheckoutPausedNotice className="mb-2" />
             )}
 
             <Button
