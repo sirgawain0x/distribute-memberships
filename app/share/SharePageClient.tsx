@@ -7,6 +7,8 @@ import { Button } from "../components/DemoComponents";
 import { Icon } from "../components/DemoComponents";
 import { handleSplashScreen } from "../utils/farcaster";
 import { getUnlockPaywallCheckoutUrl } from "../utils/unlockPaywall";
+import { isMembershipCheckoutEnabled } from "../utils/membershipCheckout";
+import { MembershipCheckoutPausedNotice } from "../components/MembershipCheckoutPaused";
 
 const MEMBERSHIPS = [
   {
@@ -75,6 +77,7 @@ export default function SharePageClient({
   }
 
   const membership = MEMBERSHIPS.find((m) => m.name === membershipName);
+  const membershipCheckoutEnabled = isMembershipCheckoutEnabled();
 
   if (!membership) {
     return (
@@ -221,31 +224,49 @@ export default function SharePageClient({
             </ul>
           </div>
 
-          <div className="flex gap-3">
-            <Button
-              variant="primary"
-              size="lg"
-              className="flex-1"
-              onClick={() => {
-                const baseUrl = typeof window !== "undefined" ? window.location.origin : "";
-                const redirectUri = `${baseUrl}/?membership=${encodeURIComponent(membership.name)}${validReferrer ? `&referrer=${validReferrer}` : ""}`;
-                
-                // Use Unlock paywall checkout URL with referrer (only if valid)
-                if (validReferrer) {
-                  const paywallUrl = getUnlockPaywallCheckoutUrl(
-                    validReferrer,
-                    redirectUri,
-                  );
-                  window.location.href = paywallUrl;
-                } else {
-                  // No valid referrer, just redirect to home page
-                  router.push(`/?membership=${encodeURIComponent(membership.name)}`);
-                }
-              }}
-            >
-              Get Started
-            </Button>
-          </div>
+          {membershipCheckoutEnabled ? (
+            <div className="flex gap-3">
+              <Button
+                variant="primary"
+                size="lg"
+                className="flex-1"
+                onClick={() => {
+                  const baseUrl =
+                    typeof window !== "undefined" ? window.location.origin : "";
+                  const redirectUri = `${baseUrl}/?membership=${encodeURIComponent(membership.name)}${validReferrer ? `&referrer=${validReferrer}` : ""}`;
+
+                  if (validReferrer) {
+                    const paywallUrl = getUnlockPaywallCheckoutUrl(
+                      validReferrer,
+                      redirectUri,
+                    );
+                    if (!paywallUrl) {
+                      return;
+                    }
+                    window.location.href = paywallUrl;
+                  } else {
+                    router.push(
+                      `/?membership=${encodeURIComponent(membership.name)}`,
+                    );
+                  }
+                }}
+              >
+                Get Started
+              </Button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              <MembershipCheckoutPausedNotice className="text-center" />
+              <Button
+                variant="outline"
+                size="lg"
+                className="flex-1"
+                onClick={() => router.push("/")}
+              >
+                Go to Home
+              </Button>
+            </div>
+          )}
         </div>
       </div>
     </div>
