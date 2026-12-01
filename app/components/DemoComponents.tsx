@@ -10,6 +10,11 @@ import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { useToast } from "./Toast";
 import { generateCheckoutUrlWithReferrer } from "../utils/unlockPaywall";
+import {
+  isMembershipCheckoutEnabled,
+  MEMBERSHIP_CHECKOUT_PAUSED_MESSAGE,
+} from "../utils/membershipCheckout";
+import { MembershipCheckoutPausedNotice } from "./MembershipCheckoutPaused";
 import { invokeHaptic, shareFrame, isFarcasterContext } from "../utils/farcaster";
 
 type ButtonProps = {
@@ -330,6 +335,7 @@ const MEMBERSHIPS = [
 ];
 
 export function Home({ setActiveTab }: HomeProps) {
+  const membershipCheckoutEnabled = isMembershipCheckoutEnabled();
   const [selected, setSelected] = useState<(typeof MEMBERSHIPS)[0] | null>(
     null,
   );
@@ -387,6 +393,9 @@ export function Home({ setActiveTab }: HomeProps) {
   }, [address]);
 
   function handleCardClick(membership: (typeof MEMBERSHIPS)[0]) {
+    if (!membershipCheckoutEnabled) {
+      return;
+    }
     // Prevent selection if wallet is not connected
     if (!address) {
       return;
@@ -449,7 +458,7 @@ export function Home({ setActiveTab }: HomeProps) {
   }
 
   async function handlePurchase() {
-    if (!selected || !address) return;
+    if (!membershipCheckoutEnabled || !selected || !address) return;
 
     try {
       // Prepare approval call
@@ -536,6 +545,9 @@ export function Home({ setActiveTab }: HomeProps) {
       </Card>
 
       <Card title="Choose Your Membership">
+        {!membershipCheckoutEnabled && (
+          <MembershipCheckoutPausedNotice className="mb-4" />
+        )}
         {address && (
           <div className="flex items-center gap-3 mb-4">
             {/* USDC Icon */}
@@ -568,20 +580,26 @@ export function Home({ setActiveTab }: HomeProps) {
           </div>
         )}
         <p className="text-[var(--app-foreground-muted)] mb-4">
-          {!address
-            ? "Connect your wallet to select a membership:"
-            : "Select your tier to get started:"}
+          {!membershipCheckoutEnabled
+            ? MEMBERSHIP_CHECKOUT_PAUSED_MESSAGE
+            : !address
+              ? "Connect your wallet to select a membership:"
+              : "Select your tier to get started:"}
         </p>
         <div className="grid grid-cols-1 gap-4">
           {MEMBERSHIPS.map((m) => (
             <div
               key={m.name}
-              className={`rounded-xl shadow-md border border-[var(--app-card-border)] bg-gradient-to-r ${m.color} p-4 flex items-center justify-between transition-transform ${address
+              className={`rounded-xl shadow-md border border-[var(--app-card-border)] bg-gradient-to-r ${m.color} p-4 flex items-center justify-between transition-transform ${address && membershipCheckoutEnabled
                 ? "hover:scale-[1.02] cursor-pointer"
                 : "opacity-50 cursor-not-allowed"
                 }`}
               onClick={(e) => {
-                if (address && !(e.target as HTMLElement).closest("button")) {
+                if (
+                  membershipCheckoutEnabled &&
+                  address &&
+                  !(e.target as HTMLElement).closest("button")
+                ) {
                   handleCardClick(m);
                 }
               }}
@@ -614,9 +632,13 @@ export function Home({ setActiveTab }: HomeProps) {
                     size="sm"
                     className="bg-white/20 hover:bg-white/30 text-white border-white/30"
                     onClick={() => handleCardClick(m)}
-                    disabled={!address}
+                    disabled={!address || !membershipCheckoutEnabled}
                   >
-                    {address ? "Purchase" : "Connect Wallet"}
+                    {!membershipCheckoutEnabled
+                      ? "Checkout paused"
+                      : address
+                        ? "Purchase"
+                        : "Connect Wallet"}
                   </Button>
                 </div>
               </div>
@@ -628,7 +650,7 @@ export function Home({ setActiveTab }: HomeProps) {
       <MyMemberships />
 
       {/* Modal */}
-      {showModal && selected && (
+      {membershipCheckoutEnabled && showModal && selected && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
           <div className="bg-white dark:bg-[var(--app-card-bg)] rounded-xl shadow-xl p-8 w-full max-w-md relative">
             <button
@@ -860,6 +882,7 @@ const APPLICATION_ADDRESSES: Record<string, `0x${string}` | null> = {
 };
 
 function MyMemberships() {
+  const membershipCheckoutEnabled = isMembershipCheckoutEnabled();
   const { address } = useAccount({ type: "LightAccount" });
   const { client } = useSmartAccountClient({ type: "LightAccount" });
   // publicClient is defined at file scope
@@ -1133,17 +1156,24 @@ function MyMemberships() {
     return null;
   };
 
-  // Share referral code for existing membership
+  // Share referral code for existing membership (share page only while checkout paused)
   async function handleShareReferralCode(membership: typeof activeMemberships[0]) {
+    if (!membershipCheckoutEnabled) {
+      showToast(MEMBERSHIP_CHECKOUT_PAUSED_MESSAGE, "error");
+      return;
+    }
     if (!address) {
       showToast("Please connect your wallet to share your referral code", "error");
       return;
     }
 
-    // Generate Unlock checkout URL with referrer address
     const baseUrl = typeof window !== "undefined" ? window.location.origin : "";
     const redirectUri = `${baseUrl}/share?membership=${encodeURIComponent(membership.name)}&referrer=${address}`;
     const checkoutUrl = generateCheckoutUrlWithReferrer(address, redirectUri);
+    if (!checkoutUrl) {
+      showToast(MEMBERSHIP_CHECKOUT_PAUSED_MESSAGE, "error");
+      return;
+    }
 
     // Try to use Web Share API if available
     if (navigator.share) {
@@ -1221,6 +1251,7 @@ function MyMemberships() {
                             <Button
                               variant="secondary"
                               size="sm"
+                              disabled={!membershipCheckoutEnabled}
                               onClick={() => handleShareReferralCode(membership)}
                               className="bg-white/20 hover:bg-white/30 text-white border-white/30"
                               icon={<Icon name="share" size="sm" />}
@@ -1412,10 +1443,23 @@ function MyMemberships() {
 
             {getRecipientAddress() && (
               <Button
-                disabled={!getRecipientAddress() || !isAddress(getRecipientAddress()!) || isSendingUserOperation || !selectedMembership.keyId}
+                disabled={
+                  !membershipCheckoutEnabled ||
+                  !getRecipientAddress() ||
+                  !isAddress(getRecipientAddress()!) ||
+                  isSendingUserOperation ||
+                  !selectedMembership.keyId
+                }
                 className="w-full mb-2"
                 onClick={() => {
-                  if (!address || !selectedMembership.keyId || !getRecipientAddress()) return;
+                  if (
+                    !membershipCheckoutEnabled ||
+                    !address ||
+                    !selectedMembership.keyId ||
+                    !getRecipientAddress()
+                  ) {
+                    return;
+                  }
 
                   sendUserOperation({
                     uo: {
@@ -1435,6 +1479,9 @@ function MyMemberships() {
               >
                 {isSendingUserOperation ? "Transferring..." : "Transfer Membership"}
               </Button>
+            )}
+            {!membershipCheckoutEnabled && (
+              <MembershipCheckoutPausedNotice className="mb-2" />
             )}
 
             <Button
